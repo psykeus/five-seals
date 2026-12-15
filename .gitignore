@@ -2,3 +2,5 @@ build/*
 !build/env.sh
 dist/*.dbg
 dist/*.zip
+test/node_modules/
+__pycache__/

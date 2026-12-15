@@ -12,7 +12,7 @@ An original top-down action-adventure for the NES. You're the last apprentice of
 | B | Staff strike (free, short range) |
 | A | Cast the selected Art |
 | SELECT | Cycle through the Arts you know |
-| START | Pause / start / dismiss messages |
+| START | Pause screen (world and dungeon maps, Arts, seals, a hint for your next goal) / dismiss messages |
 
 ## The Arts
 
@@ -33,6 +33,8 @@ Bosses only take damage from one Art, following the cycle Fire → Wind → Eart
 | Stone Colossus | Sky | Wind (dash into it) |
 | Cinder Drake | Tide | Water |
 | Unweaver | The Loom | The Art matching its current color, and only while the Veil is up |
+
+Cleared obstacles stay cleared: once you burn a bramble, break a cracked wall, fill a pit or quench a flame wall, it stays that way, and is saved with your game.
 
 Mana refills slowly while the Veil is down, enemies drop mana orbs, and bosses drop one each time you hit them while you're low. The staff is always free, so running out of mana can never soft-lock you.
 
@@ -98,9 +100,26 @@ The ID of every screen is written to `build/screens.json`.
 - **Veil effect:** illusion tiles use background palette 3. Normally its colors match what the tiles imitate; raising the Veil swaps that one palette. Each room picks one of 13 palette sets.
 - **Frame budget:** the NMI does OAM DMA, then palette, then a VRAM update buffer. HUD and tile updates are spread across frames to stay inside vblank. The busiest rooms measure zero lag frames in testing.
 
-### Headless tests
+### Tests and CI
 
-`test/run.mjs` runs the ROM in jsnes with scripted input. It can poke variables by symbol name (from the `.dbg` file) and save screenshots.
+| Command | What it checks |
+|---|---|
+| `python3 test/reach.py` | A solver over the maps: each tome, boss and gate can be reached with exactly the Arts you'd have at that point, and not before. |
+| `npm ci --prefix test` then `node test/ci.mjs` | 28 checks run against the real ROM in the jsnes emulator. Covers each Art's world effect, persistent shortcuts, the pause screen, the seal gate, every boss (the wrong Art does nothing, the right one kills it), the ending, saving and loading (including saves from the previous format), and random input on all 63 screens. |
+| `node test/run.mjs <rom> <script.json> <outdir>` | Runs an ad-hoc input script and saves screenshots. |
 
-- `test/full/*.json`: each Art's world interaction, every boss (wrong Art does nothing, right Art kills it), the seal gate, and the ending.
-- `test/fuzz.json`: random input on all 63 playable screens.
+GitHub Actions (`.github/workflows/build.yml`) runs on every push:
+1. builds cc65 at a pinned commit;
+2. builds the ROM;
+3. runs both test suites;
+4. uploads the ROM as a build artifact.
+
+To publish a GitHub Release with the ROM attached, push a tag starting with `v`:
+
+```bash
+git tag v1.0
+```
+
+```bash
+git push origin v1.0
+```

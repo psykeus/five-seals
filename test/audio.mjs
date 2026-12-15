@@ -1,5 +1,5 @@
 import fs from 'fs';
-const jsnes = await import(process.env.JSNES + '/src/index.js');
+const jsnes = await import((process.env.JSNES || new URL('./node_modules/jsnes', import.meta.url).pathname) + '/src/index.js');
 const rom = fs.readFileSync(process.argv[2]).toString('binary');
 let samples = [];
 const nes = new jsnes.NES({ onFrame: () => {}, onAudioSample: (l, r) => samples.push(l), sampleRate: 44100 });

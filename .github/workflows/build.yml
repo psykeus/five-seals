@@ -1,0 +1,78 @@
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  # cc65 is built from source at a pinned commit (the runtime uses the newer c_sp name,
+  # which distro packages do not have yet).
+  CC65_COMMIT: 02647328e9d19ca765c3b209f619b0320335f2f0
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: test/package-lock.json
+
+      - name: Cache cc65
+        id: cc65-cache
+        uses: actions/cache@v4
+        with:
+          path: ~/cc65
+          key: cc65-${{ env.CC65_COMMIT }}
+
+      - name: Build cc65
+        if: steps.cc65-cache.outputs.cache-hit != 'true'
+        run: |
+          git init ~/cc65
+          cd ~/cc65
+          git remote add origin https://github.com/cc65/cc65.git
+          git fetch --depth 1 origin "$CC65_COMMIT"
+          git checkout FETCH_HEAD
+          make -j"$(nproc)"
+
+      - name: Add cc65 to PATH
+        run: echo "$HOME/cc65/bin" >> "$GITHUB_PATH"
+
+      - name: Build ROM
+        run: make
+
+      - name: Check world gating
+        run: python3 test/reach.py
+
+      - name: Install test harness
+        run: npm ci --prefix test
+
+      - name: Run headless tests
+        run: node test/ci.mjs
+
+      - name: Upload ROM
+        uses: actions/upload-artifact@v4
+        with:
+          name: fiveseals-rom
+          path: |
+            build/fiveseals.nes
+            build/fiveseals.dbg
+
+      - name: Publish release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp build/fiveseals.nes FiveSeals.nes
+          cp build/fiveseals.dbg FiveSeals.dbg
+          gh release create "$GITHUB_REF_NAME" FiveSeals.nes FiveSeals.dbg \
+            --title "The Five Seals $GITHUB_REF_NAME" --generate-notes

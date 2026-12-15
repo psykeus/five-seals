@@ -498,6 +498,17 @@ def build_chr():
         for t in split16(parse_art(rows, 16, 16)):
             put_bg(nxt, t)
             nxt += 1
+    for name, fill in (('T_MAPB', 2), ('T_MAPR', 1)):
+        cell = blank(16, 16)
+        for y in range(15):
+            for x in range(15):
+                edge = y in (0, 14) or x in (0, 14)
+                cell[y][x] = 3 if edge else fill
+        assert nxt + 4 <= 256
+        defines[name] = nxt
+        for t in split16(cell):
+            put_bg(nxt, t)
+            nxt += 1
     defines['T_SEAL_OFF'] = alloc(parse_art(art.SEAL_OFF, 8, 8))
     defines['T_SEAL_ON'] = alloc(parse_art(art.SEAL_ON, 8, 8))
     print('BG tiles used incl. title logo and icons: up to $%02X' % (nxt - 1))
@@ -1021,6 +1032,26 @@ def main():
     C.append(carr('scr_item_x', [s['item'][1] * 16 if s['item'] else 0 for s in S]))
     C.append(carr('scr_item_y', [s['item'][2] * 16 if s['item'] else 0 for s in S]))
     C.append(carr('scr_solvemsg', [msg_id[s['solvemsg']] if s['solvemsg'] else 0 for s in S]))
+    C.append(carr('scr_gx', [s['gx'] for s in S]))
+    C.append(carr('scr_gy', [s['gy'] for s in S]))
+    C.append(carr('scr_mark', [1 if (s['area'] == 'ow' and s['warp']) or any(e[0].startswith('boss') for e in s['enemies'])
+                               else 0 for s in S]))
+    obs_first, obs_count, obs_tile = [], [], []
+    for s in S:
+        obs_first.append(len(obs_tile))
+        n = 0
+        for y, row in enumerate(s['map']):
+            for x, ch in enumerate(row):
+                if ch in '#KkPZ':
+                    obs_tile.append(y * 16 + x)
+                    n += 1
+        obs_count.append(n)
+    assert len(obs_tile) < 256, 'too many obstacles for 8-bit ids'
+    C.append(carr('obs_first', obs_first))
+    C.append(carr('obs_count', obs_count))
+    C.append(carr('obs_tile', obs_tile or [0]))
+    defines['OBS_TOTAL'] = len(obs_tile)
+    defines['OBS_BYTES'] = (len(obs_tile) + 7) // 8
 
     W.append('const char msg_none[] = "";')
     C.append('extern const char msg_none[];')
@@ -1079,7 +1110,8 @@ def main():
     for nm in ['mt_tl', 'mt_tr', 'mt_bl', 'mt_br', 'mt_pal', 'mt_flags', 'mt_flags2', 'scr_pal', 'scr_area', 'scr_up',
                'scr_down', 'scr_left', 'scr_right', 'scr_cond', 'scr_condarg', 'scr_warp_s', 'scr_warp_x',
                'scr_warp_y', 'scr_msg', 'scr_mflags', 'scr_shrine_x', 'scr_shrine_y', 'scr_item', 'scr_item_x',
-               'scr_item_y', 'scr_solvemsg', 'palsets']:
+               'scr_item_y', 'scr_solvemsg', 'palsets', 'scr_gx', 'scr_gy', 'scr_mark', 'obs_first', 'obs_count',
+               'obs_tile']:
         H.append('extern const unsigned char %s[];' % nm)
     H.append('extern const unsigned char* const scr_maps[];')
     H.append('extern const unsigned char* const scr_enemies[];')

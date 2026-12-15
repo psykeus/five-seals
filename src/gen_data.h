@@ -30,6 +30,8 @@
 #define MT_FLAMEWALL 25
 #define MT_SEALGATE 26
 #define NUM_MT 27
+#define OBS_BYTES 22
+#define OBS_TOTAL 173
 #define SPR_BAT0 126
 #define SPR_BAT1 130
 #define SPR_BLOB0 30
@@ -74,8 +76,10 @@
 #define T_ICON_WATER 221
 #define T_ICON_WIND 217
 #define T_MANA0 4
-#define T_SEAL_OFF 225
-#define T_SEAL_ON 226
+#define T_MAPB 225
+#define T_MAPR 229
+#define T_SEAL_OFF 233
+#define T_SEAL_ON 234
 extern const unsigned char title_top[20];
 extern const unsigned char title_bot[20];
 #define TITLE_W 20
@@ -217,6 +221,12 @@ extern const unsigned char scr_item_x[];
 extern const unsigned char scr_item_y[];
 extern const unsigned char scr_solvemsg[];
 extern const unsigned char palsets[];
+extern const unsigned char scr_gx[];
+extern const unsigned char scr_gy[];
+extern const unsigned char scr_mark[];
+extern const unsigned char obs_first[];
+extern const unsigned char obs_count[];
+extern const unsigned char obs_tile[];
 extern const unsigned char* const scr_maps[];
 extern const unsigned char* const scr_enemies[];
 extern const char* const msg_text[];

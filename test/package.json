@@ -1,0 +1,13 @@
+{
+  "name": "five-seals-tests",
+  "private": true,
+  "description": "Headless test harness for The Five Seals (jsnes)",
+  "type": "module",
+  "scripts": {
+    "test": "node ci.mjs"
+  },
+  "dependencies": {
+    "jsnes": "2.1.0",
+    "pngjs": "7.0.0"
+  }
+}

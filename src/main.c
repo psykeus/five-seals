@@ -69,6 +69,7 @@
 
 #define F_SEEN   64
 #define F_TAKEN  128
+#define F_VISIT  192
 
 #define NO_BOSS  255
 
@@ -89,12 +90,13 @@ unsigned char ax_, ay_, aw_, ah_;
 
 /* ------------------------------------------------------------------ battery save */
 #pragma bss-name(push, "SAVE")
-unsigned char sv[48];
+unsigned char sv[80];
 #pragma bss-name(pop)
 
 /* ------------------------------------------------------------------ state */
 static unsigned char map[176];
-static unsigned char flags[24];
+static unsigned char flags[32];
+static unsigned char obs_bits[OBS_BYTES];
 static unsigned char attr[64];
 static unsigned char rowbuf[32];
 static unsigned char base_pal[32];
@@ -107,7 +109,7 @@ static unsigned char pdash, dash_ext, dash_sx, dash_sy, dash_blocked;
 static unsigned char cp_scr, cp_x, cp_y;
 static unsigned char state, area, cur_song, palset;
 static unsigned char hud_dirty, sign_latch, sign_touch, scr_changed;
-static unsigned char end_after_msg, paused, rot;
+static unsigned char end_after_msg, rot;
 static unsigned char boss_id, boss_weak, boss_slot;
 unsigned char lag_frames, last_frame;   /* debug: frames where logic overran vblank */
 
@@ -157,6 +159,7 @@ static void msg_start(unsigned char id);
 static void room_solve(void);
 static void pal_build(void);
 static void pal_fade(unsigned char lvl);
+static void do_pause(void);
 
 #pragma code-name(push, "CODE0")
 
@@ -314,10 +317,18 @@ static void mq_flush(void) {
     }
 }
 
-/* ------------------------------------------------------------------ save data (v2) */
-static void save_game(void) {
+/* ------------------------------------------------------------------ save data (v3; v2 still loads) */
+#define SV_SUM (44 + OBS_BYTES)
+static unsigned char sv_sum(unsigned char last) {
     unsigned char n, sum;
-    sv[0] = 'F'; sv[1] = 'S'; sv[2] = '0'; sv[3] = '2';
+    sum = 0x5A;
+    for (n = 4; n < last; ++n) sum += sv[n];
+    return sum;
+}
+
+static void save_game(void) {
+    unsigned char n;
+    sv[0] = 'F'; sv[1] = 'S'; sv[2] = '0'; sv[3] = '3';
     sv[4] = pmaxhp;
     sv[5] = arts;
     sv[6] = fire_tier;
@@ -326,22 +337,24 @@ static void save_game(void) {
     sv[9] = cp_y;
     sv[10] = seals;
     sv[11] = veil_tier;
-    for (n = 0; n < 24; ++n) sv[12 + n] = flags[n];
-    sum = 0x5A;
-    for (n = 4; n < 36; ++n) sum += sv[n];
-    sv[36] = sum;
+    for (n = 0; n < 32; ++n) sv[12 + n] = flags[n];
+    for (n = 0; n < OBS_BYTES; ++n) sv[44 + n] = obs_bits[n];
+    sv[SV_SUM] = sv_sum(SV_SUM);
 }
 
-static unsigned char save_valid(void) {
-    unsigned char n, sum;
-    if (sv[0] != 'F' || sv[1] != 'S' || sv[2] != '0' || sv[3] != '2') return 0;
-    sum = 0x5A;
-    for (n = 4; n < 36; ++n) sum += sv[n];
-    return sum == sv[36];
+/* 3 = current format, 2 = Book II-V format without visited/obstacle data, 0 = none */
+static unsigned char save_version(void) {
+    if (sv[0] != 'F' || sv[1] != 'S' || sv[2] != '0') return 0;
+    if (sv[3] == '3' && sv[SV_SUM] == sv_sum(SV_SUM)) return 3;
+    if (sv[3] == '2' && sv[36] == sv_sum(36)) return 2;
+    return 0;
 }
+
+static unsigned char save_valid(void) { return save_version() != 0; }
 
 static void load_game(void) {
-    unsigned char n;
+    unsigned char n, v;
+    v = save_version();
     pmaxhp = sv[4];
     arts = sv[5];
     fire_tier = sv[6];
@@ -350,7 +363,10 @@ static void load_game(void) {
     cp_y = sv[9];
     seals = sv[10];
     veil_tier = sv[11];
-    for (n = 0; n < 24; ++n) flags[n] = sv[12 + n];
+    memset(flags, 0, 32);
+    memset(obs_bits, 0, OBS_BYTES);
+    for (n = 0; n < (v == 3 ? 32 : 24); ++n) flags[n] = sv[12 + n];
+    if (v == 3) for (n = 0; n < OBS_BYTES; ++n) obs_bits[n] = sv[44 + n];
     php = pmaxhp;
     mana = MANA_MAX;
     art_sel = ART_VEIL;
@@ -366,7 +382,8 @@ static void new_game(void) {
     fire_tier = 1;
     veil_tier = 1;
     seals = 0;
-    memset(flags, 0, 24);
+    memset(flags, 0, 32);
+    memset(obs_bits, 0, OBS_BYTES);
     cp_scr = SCR_START;
     cp_x = START_X;
     cp_y = START_Y;
@@ -884,6 +901,23 @@ static void tile_set(unsigned char idx, unsigned char m) {
     mq_push(idx);
 }
 
+/* what a cleared obstacle turns into */
+static unsigned char obs_cleared(unsigned char m) {
+    if (mt_flags2[m] & MF2_FILL) return MT_FILLED;
+    if (mt_flags2[m] & MF2_FLAME) return MT_FLOOR;
+    return (area == AREA_OW) ? MT_GRASS : MT_FLOOR;
+}
+
+/* clear an obstacle tile and remember it */
+static void obs_clear(unsigned char idx) {
+    unsigned char k, i;
+    tile_set(idx, obs_cleared(map[idx]));
+    for (k = 0; k < obs_count[cur]; ++k) {
+        i = obs_first[cur] + k;
+        if (obs_tile[i] == idx) { obs_bits[i >> 3] |= bits[i & 7]; return; }
+    }
+}
+
 static void update_bolts(void) {
     unsigned char n, k, t, sz, spd, cx, cy, idx, f, f2, dmg, art, stop;
     for (n = 0; n < MAX_BOLT; ++n) {
@@ -904,7 +938,7 @@ static void update_bolts(void) {
         stop = 0;
         if (t == BT_FIRE) {
             if (f & MF_BURN) {
-                tile_set(idx, (area == AREA_OW) ? MT_GRASS : MT_FLOOR);
+                obs_clear(idx);
                 puff_spawn(cx & 0xF0, cy & 0xF0);
                 sfx_req = SFX_BURN;
                 stop = 1;
@@ -919,12 +953,12 @@ static void update_bolts(void) {
             dmg = fire_tier;
         } else if (t == BT_EARTH) {
             if (f2 & MF2_CRACK) {
-                tile_set(idx, (area == AREA_OW) ? MT_GRASS : MT_FLOOR);
+                obs_clear(idx);
                 puff_spawn(cx & 0xF0, cy & 0xF0);
                 sfx_req = SFX_ROCK;
                 stop = 1;
             } else if (f2 & MF2_FILL) {
-                tile_set(idx, MT_FILLED);
+                obs_clear(idx);
                 sfx_req = SFX_ROCK;
                 stop = 1;
             } else if ((f & MF_SOLID) && !((f & MF_VEIL) && veil_on)) {
@@ -935,7 +969,7 @@ static void update_bolts(void) {
             dmg = 2;
         } else {
             if (f2 & MF2_FLAME) {
-                tile_set(idx, MT_FLOOR);
+                obs_clear(idx);
                 puff_spawn(cx & 0xF0, cy & 0xF0);
                 sfx_req = SFX_WAVE;
                 stop = 1;
@@ -1217,14 +1251,6 @@ static void p_knock(void) {
     }
 }
 
-static void pause_toggle(void) {
-    paused ^= 1;
-    sfx_req = SFX_SELECT;
-    if (paused) { row_clear(); row_text(2, "- PAUSED -"); }
-    else hud_row(5);
-    vb_row(5);
-}
-
 static void next_art(void) {
     unsigned char k, a;
     a = art_sel;
@@ -1243,8 +1269,7 @@ static void next_art(void) {
 static void update_play(void) {
     unsigned char n, m;
     scr_changed = 0;
-    if (pad_new & PAD_START) { pause_toggle(); return; }
-    if (paused) return;
+    if (pad_new & PAD_START) { do_pause(); return; }
 
     if (pinv) --pinv;
     if (pcast) --pcast;
@@ -1492,6 +1517,10 @@ static void load_screen(unsigned char s) {
     cp_dst = map;
     cp_len = 176;
     bank_copy(WORLD_BANK);
+    for (k = 0; k < obs_count[s]; ++k) {
+        n = obs_first[s] + k;
+        if (obs_bits[n >> 3] & bits[n & 7]) map[obs_tile[n]] = obs_cleared(map[obs_tile[n]]);
+    }
     c = scr_cond[s];
     solved = flag_get(s);
     if (c == COND_FLAG && flag_get(scr_condarg[s])) solved = 1;
@@ -1638,6 +1667,7 @@ static void enter_screen(unsigned char s, unsigned char x, unsigned char y, unsi
     draw_sprites();
     ppu_on();
     music_area();
+    flag_set(F_VISIT + s);
     if (scr_mflags[s] & 2) {
         cp_scr = s;
         cp_x = scr_shrine_x[s];
@@ -1691,6 +1721,124 @@ static void text_screen(const char* l1, const char* l2, const char* l3, const ch
     fade_out();
 }
 
+/* ------------------------------------------------------------------ pause screen: maps, Arts, seals, hint */
+static const char* const hint_a[9] = {
+    "THE EMBER TEMPLE LIES NORTH-",
+    "DEFEAT THE GALE WARDEN IN THE",
+    "BURN A PATH TO THE STONE",
+    "STRIKE THE MIRE SERPENT WITH",
+    "BREAK THE CRACKED ROCKS EAST",
+    "DASH INTO THE STONE COLOSSUS",
+    "DASH ACROSS THE SOUTHEAST",
+    "QUENCH THE CINDER DRAKE WITH",
+    "RETURN TO THE SANCTUM. THE"};
+static const char* const hint_b[9] = {
+    "EAST, PAST THE VEILED ROCKS.",
+    "EMBER TEMPLE. USE FIRE.",
+    "TEMPLE IN THE OLD WOOD (NW).",
+    "THE ART OF EARTH.",
+    "OF BRAMBLE PASS. GO NORTH.",
+    "TO TOPPLE IT.",
+    "CHASM TO THE TIDE TEMPLE.",
+    "THE ART OF WATER.",
+    "LOOM WAITS BENEATH IT."};
+static const char* const seal_name[5] = {"", "EMBER", "STONE", "GALE", "TIDE"};
+
+static unsigned char hint_index(void) {
+    if (!(arts & ABIT(ART_FIRE))) return 0;
+    if (!(seals & ABIT(ART_FIRE))) return 1;
+    if (!(arts & ABIT(ART_EARTH))) return 2;
+    if (!(seals & ABIT(ART_EARTH))) return 3;
+    if (!(arts & ABIT(ART_WIND))) return 4;
+    if (!(seals & ABIT(ART_WIND))) return 5;
+    if (!(arts & ABIT(ART_WATER))) return 6;
+    if (!(seals & ABIT(ART_WATER))) return 7;
+    return 8;
+}
+
+static void map_cell(unsigned char col, unsigned char row, unsigned char t) {
+    unsigned int adr;
+    adr = 0x2000 + ((unsigned int)row << 5) + col;
+    vram_adr(adr);
+    vram_put(t);
+    vram_put(t + 1);
+    vram_adr(adr + 32);
+    vram_put(t + 2);
+    vram_put(t + 3);
+}
+
+/* draw the visited screens of one area as a grid of cells */
+static void draw_area_map(unsigned char a, unsigned char col, unsigned char row) {
+    unsigned char s;
+    for (s = 0; s < NUM_SCREENS; ++s) {
+        if (scr_area[s] != a || !flag_get(F_VISIT + s)) continue;
+        map_cell(col + (scr_gx[s] << 1), row + (scr_gy[s] << 1), scr_mark[s] ? T_MAPR : T_MAPB);
+    }
+}
+
+static void draw_pause(void) {
+    unsigned char n, c;
+    clear_screen();
+    put_text(11, 2, "- PAUSED -");
+    put_text(3, 4, area_names[AREA_OW]);
+    draw_area_map(AREA_OW, 3, 6);
+    if (area != AREA_OW && area < 7) {
+        put_text(19, 4, area_names[area]);
+        draw_area_map(area, 20, 6);
+    }
+    put_text(3, 16, "ARTS");
+    c = 3;
+    for (n = 0; n < 5; ++n) {
+        if (!(arts & ABIT(n))) continue;
+        map_cell(c, 17, art_icon[n]);
+        if (n == art_sel) { vram_adr(0x2000 + 19 * 32 + c); vram_put('-'); vram_put('-'); }
+        c += 3;
+    }
+    put_text(19, 16, "SEALS");
+    for (n = 1; n < 5; ++n) {
+        put_text(19, 16 + n, seal_name[n]);
+        vram_adr(0x2000 + ((unsigned int)(16 + n) << 5) + 26);
+        vram_put((seals & bits[n]) ? T_SEAL_ON : T_SEAL_OFF);
+    }
+    n = hint_index();
+    put_text(2, 23, hint_a[n]);
+    put_text(2, 24, hint_b[n]);
+    put_text(9, 27, "START: RESUME");
+}
+
+static void do_pause(void) {
+    unsigned char mx, my;
+    sfx_req = SFX_SELECT;
+    fade_out();
+    ppu_off();
+    draw_pause();
+    oam_begin();
+    oam_finish();
+    ppu_on();
+    fade_in();
+    if (area == AREA_OW) { mx = 24 + (scr_gx[cur] << 4); my = 48 + (scr_gy[cur] << 4); }
+    else { mx = 160 + (scr_gx[cur] << 4); my = 48 + (scr_gy[cur] << 4); }
+    while (1) {
+        ppu_wait_nmi();
+        pad_poll();
+        oam_begin();
+        if (frame_count & 16) {
+            spr_x = mx; spr_y = my - 1; spr_tile = SPR_P_DOWN0; spr_attr = 0;
+            oam_meta16();
+        }
+        oam_finish();
+        if (pad_new & PAD_START) break;
+    }
+    sfx_req = SFX_SELECT;
+    fade_out();
+    ppu_off();
+    draw_screen_full();
+    draw_sprites();
+    ppu_on();
+    fade_in();
+    hud_dirty = 0;
+}
+
 static void do_death(void) {
     mus_req = 0xFE;
     cur_song = 255;
@@ -1702,7 +1850,6 @@ static void do_death(void) {
     pinv = 0;
     pcast = 0;
     pdash = 0;
-    paused = 0;
     state = ST_PLAY;
     cur_song = 255;
     enter_screen(cp_scr, cp_x, cp_y, 0);
@@ -1769,7 +1916,6 @@ void main(void) {
         cur_song = 255;
         veil_on = 0;
         pinv = 0; pkb = 0; patk = 0; pcast = 0; pdash = 0;
-        paused = 0;
         end_after_msg = 0;
         enter_screen(cp_scr, cp_x, cp_y, 0);
         while (1) {
