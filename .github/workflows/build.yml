@@ -74,5 +74,10 @@ jobs:
         run: |
           cp build/fiveseals.nes FiveSeals.nes
           cp build/fiveseals.dbg FiveSeals.dbg
-          gh release create "$GITHUB_REF_NAME" FiveSeals.nes FiveSeals.dbg \
-            --title "The Five Seals $GITHUB_REF_NAME" --generate-notes
+          # A release made on github.com creates the tag first; then just attach the ROM to it.
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" FiveSeals.nes FiveSeals.dbg --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" FiveSeals.nes FiveSeals.dbg \
+              --title "The Five Seals $GITHUB_REF_NAME" --generate-notes
+          fi
