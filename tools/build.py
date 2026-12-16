@@ -1093,6 +1093,9 @@ def main():
     H.append('#define START_X %d' % (screens[start]['shrine'][0] * 16))
     H.append('#define START_Y %d' % (screens[start]['shrine'][1] * 16))
     H.append('#define SCR_TITLE %d' % SCR_IDS[('title', 0, 0)])
+    final = [sid for sid, s in screens.items() if s['item'] and s['item'][0] == 'seal_veil']
+    assert len(final) == 1, 'exactly one screen must hold the seal_veil item'
+    H.append('#define SCR_FINAL %d' % final[0])
     for a, (idx, _, _) in AREAS.items():
         H.append('#define AREA_%s %d' % (a.upper(), idx))
     for n in msg_order:

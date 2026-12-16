@@ -112,6 +112,14 @@ for (const [name, room, right, wrong, extra] of bosses) {
       check('ending: final seal message', n.peek('state') === ST_MSG, 'state=' + n.peek('state'));
       n.run(40, { press: ['a'] }).run(150).run(30, { press: ['start'] }).run(150).run(30, { press: ['start'] }).run(150);
       check('ending: returns to the title', n.peek('state') === ST_TITLE, 'state=' + n.peek('state'));
+      // continue the finished save: the Unweaver must be back so the ending can be replayed
+      const again = new Console(ROM);
+      again.setWram(n.wram(80));
+      again.run(90).run(60, { press: ['start'] }).run(60);
+      check('ending: finished save keeps its progress', again.peek('state') !== ST_TITLE && again.peek('arts') === 31,
+        `state=${again.peek('state')} arts=${again.peek('arts')}`);
+      teleport(again, room, 7, 8);
+      check('ending: the Unweaver returns after Continue', again.peek('e_type') !== 0, 'type=' + again.peek('e_type'));
     }
   });
 }

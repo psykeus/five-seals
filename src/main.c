@@ -166,6 +166,7 @@ static void do_pause(void);
 /* ------------------------------------------------------------------ small helpers */
 static unsigned char flag_get(unsigned char n) { return flags[n >> 3] & bits[n & 7]; }
 static void flag_set(unsigned char n) { flags[n >> 3] |= bits[n & 7]; }
+static void flag_clear(unsigned char n) { flags[n >> 3] &= ~bits[n & 7]; }
 
 static void wait_frames(unsigned char n) {
     while (n) { ppu_wait_nmi(); --n; }
@@ -367,6 +368,11 @@ static void load_game(void) {
     memset(obs_bits, 0, OBS_BYTES);
     for (n = 0; n < (v == 3 ? 32 : 24); ++n) flags[n] = sv[12 + n];
     if (v == 3) for (n = 0; n < OBS_BYTES; ++n) obs_bits[n] = sv[44 + n];
+    /* a finished game: bring the Unweaver and the final seal back so the ending can be replayed */
+    if (flag_get(F_TAKEN + SCR_FINAL)) {
+        flag_clear(SCR_FINAL);
+        flag_clear(F_TAKEN + SCR_FINAL);
+    }
     php = pmaxhp;
     mana = MANA_MAX;
     art_sel = ART_VEIL;

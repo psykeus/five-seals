@@ -1,5 +1,4 @@
-build/*
-!build/env.sh
+build/
 dist/*.dbg
 dist/*.zip
 test/node_modules/

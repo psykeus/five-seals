@@ -91,6 +91,7 @@ extern const unsigned char art_icon[5];
 #define START_X 112
 #define START_Y 96
 #define SCR_TITLE 63
+#define SCR_FINAL 62
 #define AREA_OW 0
 #define AREA_EMBER 1
 #define AREA_TRIAL 2

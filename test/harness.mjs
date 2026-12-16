@@ -3,13 +3,13 @@
 import fs from 'fs';
 import path from 'path';
 import { createRequire } from 'module';
-import { fileURLToPath } from 'url';
+import { fileURLToPath, pathToFileURL } from 'url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const require = createRequire(import.meta.url);
 const jsnesDir = process.env.JSNES || path.join(here, 'node_modules', 'jsnes');
 const pngDir = process.env.PNGJS || path.join(here, 'node_modules', 'pngjs');
-const jsnes = await import(path.join(jsnesDir, 'src', 'index.js'));
+const jsnes = await import(pathToFileURL(path.resolve(jsnesDir, 'src', 'index.js')).href);
 const { PNG } = require(pngDir);
 
 const B = jsnes.Controller;

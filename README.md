@@ -34,6 +34,8 @@ Bosses only take damage from one Art, following the cycle Fire → Wind → Eart
 | Cinder Drake | Tide | Water |
 | Unweaver | The Loom | The Art matching its current color, and only while the Veil is up |
 
+After the ending, **Continue** takes you back to your last checkpoint with everything you've earned, and the Unweaver returns so you can fight the finale again.
+
 Cleared obstacles stay cleared: once you burn a bramble, break a cracked wall, fill a pit or quench a flame wall, it stays that way, and is saved with your game.
 
 Mana refills slowly while the Veil is down, enemies drop mana orbs, and bosses drop one each time you hit them while you're low. The staff is always free, so running out of mana can never soft-lock you.
@@ -52,16 +54,20 @@ Mana refills slowly while the Veil is down, enemies drop mana orbs, and bosses d
 
 ## Building
 
-You need [cc65](https://cc65.github.io/) on `PATH`, plus `python3` with Pillow (Pillow is only for `tools/preview.py`).
+You need [cc65](https://cc65.github.io/) on `PATH`, plus Python 3 with Pillow (Pillow is only for `tools/preview.py`). On Windows, run `make` from Git Bash, and type `python` wherever this page says `python3`.
 
 ```bash
 make            # -> build/fiveseals.nes
 ```
 
-Browser build (one HTML file with the emulator and ROM embedded):
+The playable files in `dist/` are committed, so refresh them whenever the game changes. This rebuilds the ROM and the browser build (one HTML file with the emulator and ROM embedded):
 
 ```bash
-python3 tools/build_web.py path/to/jsnes.min.js build/web.html
+npm ci --prefix test
+```
+
+```bash
+make dist
 ```
 
 ## Changing the game
@@ -105,14 +111,15 @@ The ID of every screen is written to `build/screens.json`.
 | Command | What it checks |
 |---|---|
 | `python3 test/reach.py` | A solver over the maps: each tome, boss and gate can be reached with exactly the Arts you'd have at that point, and not before. |
-| `npm ci --prefix test` then `node test/ci.mjs` | 28 checks run against the real ROM in the jsnes emulator. Covers each Art's world effect, persistent shortcuts, the pause screen, the seal gate, every boss (the wrong Art does nothing, the right one kills it), the ending, saving and loading (including saves from the previous format), and random input on all 63 screens. |
-| `node test/run.mjs <rom> <script.json> <outdir>` | Runs an ad-hoc input script and saves screenshots. |
+| `npm ci --prefix test` then `node test/ci.mjs` | 30 checks run against the real ROM in the jsnes emulator. Covers each Art's world effect, persistent shortcuts, the pause screen, the seal gate, every boss (the wrong Art does nothing, the right one kills it), the ending and replaying it from a finished save, saving and loading (including saves from the previous format), and random input on all 63 screens. |
+| `node test/run.mjs <rom> <script.json> <outdir>` | Runs an ad-hoc input script and saves screenshots. `test/allscreens.json` is a ready-made script that captures all 63 screens. |
 
 GitHub Actions (`.github/workflows/build.yml`) runs on every push:
 1. builds cc65 at a pinned commit;
 2. builds the ROM;
 3. runs both test suites;
-4. uploads the ROM as a build artifact.
+4. fails if `dist/` doesn't match the source (fix it with `make dist`);
+5. uploads the ROM as a build artifact.
 
 To publish a GitHub Release with the ROM attached, push a tag starting with `v`:
 
