@@ -4,6 +4,8 @@ An original top-down action-adventure for the NES. You're the last apprentice of
 
 **Play:** open `build/fiveseals.nes` (or `dist/FiveSeals.nes`) in MesenCE. Keep the `.dbg` file next to the ROM and Mesen's debugger shows source labels. Progress saves to battery RAM.
 
+**Stuck?** [docs/WALKTHROUGH.md](docs/WALKTHROUGH.md) is a full walkthrough with a map of every area, every secret and every boss.
+
 ## Controls
 
 | Button | Action |
@@ -54,7 +56,7 @@ Mana refills slowly while the Veil is down, enemies drop mana orbs, and bosses d
 
 ## Building
 
-You need [cc65](https://cc65.github.io/) on `PATH`, plus Python 3 with Pillow (Pillow is only for `tools/preview.py`). On Windows, run `make` from Git Bash, and type `python` wherever this page says `python3`.
+You need [cc65](https://cc65.github.io/) on `PATH`, plus Python 3 with Pillow (Pillow is only for `tools/preview.py` and `tools/maps.py`). On Windows, run `make` from Git Bash, and type `python` wherever this page says `python3`.
 
 ```bash
 make            # -> build/fiveseals.nes
@@ -76,6 +78,7 @@ make dist
 |---|---|
 | Maps, enemies, items, doors, warps, all text | `assets/world.txt` (legend at the top) |
 | Pixel art: tiles, sprites, font, icons | `tools/art.py`. Run `python3 tools/preview.py` to render everything to `build/preview.png` |
+| The walkthrough's maps | Run `python3 tools/maps.py` after changing the world. It redraws `docs/maps/*.png` from `assets/world.txt`. Room names and numbered markers are at the top of that file |
 | Boss sprites (drawn by code) | `tools/build.py` (`*_frame` functions, `BOSS_PALS`) |
 | Palettes, music, sound effects | `tools/build.py` (`PALSETS`, `SONGS`, `SFX`) |
 | Game logic, boss stats | `src/main.c` (`boss_hp`, `boss_move`, `art_cost`, …) |
